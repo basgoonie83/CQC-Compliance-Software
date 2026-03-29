@@ -1,0 +1,35 @@
+{
+  "permissions": {
+    "allow": [
+      "Bash(npx tsc:*)",
+      "Bash(npm run:*)",
+      "Bash(npm install:*)",
+      "Bash(ls node_modules/jsonwebtoken/*.d.ts)",
+      "Bash(npm list:*)",
+      "Bash(cd server:*)",
+      "Bash(timeout 10 npm start)",
+      "Bash(curl:*)",
+      "Bash(pkill -f \"tsx\")",
+      "Bash(npm stop:*)",
+      "Bash(npm start:*)",
+      "Bash(node dist/app.js)",
+      "Bash(pkill -f \"node dist/app.js\")",
+      "Bash(rm:*)",
+      "Bash(grep -A5 '\"\"email\"\": \"\"admin@clinic.com\"\"' server/database/compliance.json)",
+      "Bash(taskkill //F //IM node.exe)",
+      "Bash(pkill -9 node)",
+      "Bash(netstat -ano)",
+      "Bash(findstr :3001)",
+      "Bash(taskkill:*)",
+      "Bash(node:*)",
+      "Bash(kill -9 231 272)",
+      "Bash(pkill -f 'tsx --watch')",
+      "Bash(pkill -f vite)",
+      "Bash(pkill -f tsx)",
+      "Bash(pkill -f \"node.*3001\")",
+      "Bash(python3 -m json.tool)",
+      "Bash(gh --version)",
+      "Bash(winget install:*)"
+    ]
+  }
+}
