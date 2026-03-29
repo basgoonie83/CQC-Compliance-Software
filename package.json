@@ -1,0 +1,21 @@
+{
+  "name": "cqc-compliance-app",
+  "version": "1.0.0",
+  "description": "CQC Compliance Management System for Mobile IV Drip Clinic",
+  "scripts": {
+    "dev": "concurrently \"npm run server\" \"npm run client\"",
+    "server": "cd server && npm run dev",
+    "client": "cd client && npm run dev",
+    "install-all": "npm install && cd server && npm install && cd ../client && npm install",
+    "build": "cd client && npm run build",
+    "start": "cd server && npm start",
+    "test": "cd server && npm test && cd ../client && npm test",
+    "lint": "cd server && npm run lint && cd ../client && npm run lint"
+  },
+  "keywords": ["compliance", "cqc", "audit", "clinic", "iv-therapy"],
+  "author": "",
+  "license": "MIT",
+  "devDependencies": {
+    "concurrently": "^8.2.2"
+  }
+}
