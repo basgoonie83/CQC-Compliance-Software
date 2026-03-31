@@ -29,7 +29,7 @@ const PORT = process.env.PORT || 3001;
 // Security middleware
 app.use(helmet());
 
-// CORS
+// CORS - allow requests from frontend
 const corsOrigin = process.env.CORS_ORIGIN || 'http://localhost:5173';
 app.use(cors({ origin: corsOrigin, credentials: true }));
 
@@ -41,14 +41,6 @@ if (process.env.NODE_ENV === 'development') {
 // Body parsing
 app.use(express.json({ limit: '10mb' }));
 app.use(express.urlencoded({ extended: true, limit: '10mb' }));
-
-// Static files - ensure uploads directory exists
-import fs from 'fs';
-const uploadsDir = path.join(__dirname, '../uploads');
-if (!fs.existsSync(uploadsDir)) {
-  fs.mkdirSync(uploadsDir, { recursive: true });
-}
-app.use('/uploads', express.static(uploadsDir, { maxAge: '1d' }));
 
 // API Routes
 app.use('/api/auth', authRoutes);
@@ -68,6 +60,22 @@ app.use('/api/auth/google', googleAuthRoutes);
 app.get('/api/health', (req, res) => {
   res.json({ status: 'ok', timestamp: new Date().toISOString() });
 });
+
+// Serve static frontend files in production
+if (process.env.NODE_ENV === 'production') {
+  const publicPath = path.join(__dirname, '../public');
+  app.use(express.static(publicPath));
+
+  // SPA fallback - serve index.html for all non-API routes
+  app.get('*', (req: Request, res: Response, next: NextFunction) => {
+    // If the request accepts HTML, serve the React app
+    if (req.accepts('html')) {
+      res.sendFile(path.join(publicPath, 'index.html'));
+    } else {
+      next();
+    }
+  });
+}
 
 // Error handler
 app.use((err: any, req: Request, res: Response, next: NextFunction) => {
@@ -103,5 +111,6 @@ async function startServer() {
 await startServer();
 
 export default app;
-// 
-// 
+//
+//
+

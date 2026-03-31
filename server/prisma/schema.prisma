@@ -1,0 +1,293 @@
+// Prisma schema for CQC Compliance Management System (PostgreSQL)
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+model User {
+  id                     Int              @id @default(autoincrement())
+  email                  String           @unique
+  password_hash          String
+  name                   String
+  role                   Role
+  google_calendar_id     String?
+  google_refresh_token   String?
+  created_at             DateTime         @default(now())
+  updated_at             DateTime         @updatedAt
+
+  // Relations
+  created_templates      AuditTemplate[]  @relation("CreatedTemplate")
+  conducted_audits       Audit[]          @relation("Auditor")
+  created_actions        Action[]         @relation("CreatedAction")
+  assigned_actions       Action[]         @relation("AssignedTo")
+  uploaded_attachments   Attachment[]     @relation("UploadedBy")
+  generated_reports      Report[]         @relation("GeneratedBy")
+  created_policies       Policy[]         @relation("CreatedPolicy")
+  created_schedules      AuditSchedule[]  @relation("CreatedSchedule")
+  assigned_schedules     AuditSchedule[]  @relation("AssignedSchedule")
+}
+
+model Clinic {
+  id                     Int              @id @default(autoincrement())
+  name                   String
+  address                String?
+  phone                  String?
+  cqc_registration_number String?
+  is_active              Boolean          @default(true)
+  created_at             DateTime         @default(now())
+  updated_at             DateTime         @updatedAt
+
+  // Relations
+  audits                 Audit[]          @relation("ClinicAudits")
+  audit_schedules        AuditSchedule[]  @relation("ClinicSchedules")
+}
+
+model AuditTemplate {
+  id                     Int              @id @default(autoincrement())
+  name                   String
+  category               String
+  description            String?
+  questions              Json
+  created_by             Int?
+  is_active              Boolean          @default(true)
+  created_at             DateTime         @default(now())
+  updated_at             DateTime         @updatedAt
+
+  // Relations
+  createdBy              User?            @relation("CreatedTemplate", fields: [created_by], references: [id])
+  audits                 Audit[]          @relation("TemplateAudits")
+  schedules              AuditSchedule[]  @relation("TemplateSchedules")
+}
+
+model Audit {
+  id                     Int              @id @default(autoincrement())
+  template_id            Int
+  clinic_id              Int
+  audit_date             DateTime
+  auditor_id             Int
+  schedule_id            Int?
+  status                 AuditStatus      @default(planned)
+  overall_score          Float?
+  notes                  String?
+  evidence_links         Json?
+  created_at             DateTime         @default(now())
+  updated_at             DateTime         @updatedAt
+
+  // Relations
+  template               AuditTemplate    @relation("TemplateAudits", fields: [template_id], references: [id])
+  clinic                 Clinic           @relation("ClinicAudits", fields: [clinic_id], references: [id])
+  auditor                User             @relation("Auditor", fields: [auditor_id], references: [id])
+  schedule               AuditSchedule?   @relation("ScheduleAudits", fields: [schedule_id], references: [id])
+  responses              AuditResponse[]  @relation("AuditResponses")
+  actions                Action[]         @relation("AuditActions")
+  calendar_events        CalendarEvent[]  @relation("AuditCalendarEvents")
+  attachments            Attachment[]     @relation("AuditAttachments")
+  reports                Report[]         @relation("AuditReports")
+
+  @@index([template_id])
+  @@index([clinic_id])
+  @@index([auditor_id])
+  @@index([audit_date])
+  @@index([status])
+}
+
+model AuditResponse {
+  id                     Int              @id @default(autoincrement())
+  audit_id               Int
+  question_id            String
+  response               String?
+  option_selected        Int?
+  notes                  String?
+  evidence_file_path     String?
+  created_at             DateTime         @default(now())
+
+  // Relations
+  audit                  Audit            @relation("AuditResponses", fields: [audit_id], references: [id], onDelete: Cascade)
+
+  @@unique([audit_id, question_id])
+}
+
+model Action {
+  id                     Int              @id @default(autoincrement())
+  audit_id               Int
+  title                  String
+  description            String
+  priority               Priority         @default(medium)
+  status                 ActionStatus     @default(open)
+  assigned_to            Int?
+  due_date               DateTime?
+  completion_date        DateTime?
+  created_by             Int
+  created_at             DateTime         @default(now())
+  updated_at             DateTime         @updatedAt
+
+  // Relations
+  audit                  Audit            @relation("AuditActions", fields: [audit_id], references: [id])
+  assignedTo             User?            @relation("AssignedTo", fields: [assigned_to], references: [id])
+  createdBy              User             @relation("CreatedAction", fields: [created_by], references: [id])
+  calendar_events        CalendarEvent[]  @relation("ActionCalendarEvents")
+  attachments            Attachment[]     @relation("ActionAttachments")
+
+  @@index([assigned_to])
+  @@index([due_date])
+  @@index([status])
+}
+
+model CalendarEvent {
+  id                     Int              @id @default(autoincrement())
+  google_event_id        String?          @unique
+  audit_id               Int?
+  action_id              Int?
+  title                  String
+  description            String?
+  event_type             CalendarEventType
+  start_datetime         DateTime
+  end_datetime           DateTime?
+  location               String?
+  attendees              Json?
+  sync_status            SyncStatus       @default(pending)
+  created_at             DateTime         @default(now())
+
+  // Relations
+  audit                  Audit?           @relation("AuditCalendarEvents", fields: [audit_id], references: [id])
+  action                 Action?          @relation("ActionCalendarEvents", fields: [action_id], references: [id])
+
+  @@index([start_datetime])
+  @@index([sync_status])
+}
+
+model Attachment {
+  id                     Int              @id @default(autoincrement())
+  audit_id               Int?
+  action_id              Int?
+  file_name              String
+  file_path              String
+  file_type              String?
+  file_size              Int?
+  uploaded_by            Int
+  uploaded_at            DateTime         @default(now())
+
+  // Relations
+  audit                  Audit?           @relation("AuditAttachments", fields: [audit_id], references: [id])
+  action                 Action?          @relation("ActionAttachments", fields: [action_id], references: [id])
+  uploadedBy             User             @relation("UploadedBy", fields: [uploaded_by], references: [id])
+
+  // Either audit_id or action_id should be set (validated in application)
+}
+
+model Report {
+  id                     Int              @id @default(autoincrement())
+  audit_id               Int
+  report_type            String
+  generated_by           Int
+  file_path              String
+  file_name              String
+  generated_at           DateTime         @default(now())
+
+  // Relations
+  audit                  Audit            @relation("AuditReports", fields: [audit_id], references: [id])
+  generatedBy            User             @relation("GeneratedBy", fields: [generated_by], references: [id])
+}
+
+model Policy {
+  id                     Int              @id @default(autoincrement())
+  title                  String
+  category               String
+  content                String
+  file_path              String?
+  version                String           @default("1.0")
+  status                 PolicyStatus     @default(draft)
+  created_by             Int
+  created_at             DateTime         @default(now())
+  updated_at             DateTime         @updatedAt
+
+  // Relations
+  createdBy              User             @relation("CreatedPolicy", fields: [created_by], references: [id])
+
+  @@index([category])
+}
+
+model AuditSchedule {
+  id                     Int              @id @default(autoincrement())
+  template_id            Int
+  clinic_id              Int
+  recurrence_pattern     String
+  next_due_date          DateTime
+  last_completed_date    DateTime?
+  status                 ScheduleStatus   @default(active)
+  assigned_to            Int?
+  created_by             Int
+  created_at             DateTime         @default(now())
+  updated_at             DateTime         @updatedAt
+
+  // Relations
+  template               AuditTemplate    @relation("TemplateSchedules", fields: [template_id], references: [id])
+  clinic                 Clinic           @relation("ClinicSchedules", fields: [clinic_id], references: [id])
+  assignedTo             User?            @relation("AssignedSchedule", fields: [assigned_to], references: [id])
+  createdBy              User             @relation("CreatedSchedule", fields: [created_by], references: [id])
+  audits                 Audit[]          @relation("ScheduleAudits")
+
+  @@index([template_id])
+  @@index([clinic_id])
+  @@index([assigned_to])
+  @@index([next_due_date])
+  @@index([status])
+}
+
+// Enums
+enum Role {
+  admin
+  manager
+  clinician
+  auditor
+}
+
+enum AuditStatus {
+  planned
+  in_progress
+  completed
+  cancelled
+}
+
+enum Priority {
+  critical
+  high
+  medium
+  low
+}
+
+enum ActionStatus {
+  open
+  in_progress
+  completed
+  overdue
+}
+
+enum CalendarEventType {
+  audit
+  action_due
+  training
+  general
+}
+
+enum SyncStatus {
+  pending
+  synced
+  error
+}
+
+enum PolicyStatus {
+  draft
+  active
+  archived
+}
+
+enum ScheduleStatus {
+  active
+  paused
+}

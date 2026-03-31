@@ -1,23 +1,11 @@
 import { Request, Response } from 'express';
 import { param, validationResult } from 'express-validator';
 import { Database } from '../database/db.js';
-import { promises as fs } from 'fs';
 import multer from 'multer';
-import path from 'path';
+import { uploadToBlob, deleteFromBlobByUrl } from '../services/blob.service.js';
 
-// Configure multer for file uploads
-const storage = multer.diskStorage({
-  destination: (req, file, cb) => {
-    cb(null, 'uploads/');
-  },
-  filename: (req, file, cb) => {
-    const uniqueSuffix = Date.now() + '-' + Math.round(Math.random() * 1E9);
-    const ext = path.extname(file.originalname);
-    cb(null, file.fieldname + '-' + uniqueSuffix + ext);
-  }
-});
-
-export const upload = multer({ storage });
+// Configure multer to store file in memory (for Vercel Blob upload)
+export const upload = multer({ storage: multer.memoryStorage() });
 
 export const uploadFile = async (req: Request, res: Response) => {
   try {
@@ -30,28 +18,31 @@ export const uploadFile = async (req: Request, res: Response) => {
     const actionId = req.body.action_id ? parseInt(req.body.action_id) : null;
     const userId = (req as any).user.userId;
 
+    // Validate audit_id and action_id if provided
+    if (auditId) {
+      const audits = await Database.findAll('audits', { id: auditId });
+      if (audits.length === 0) {
+        return res.status(400).json({ error: `Invalid audit_id: audit ${auditId} not found` });
+      }
+    }
+    if (actionId) {
+      const actions = await Database.findAll('actions', { id: actionId });
+      if (actions.length === 0) {
+        return res.status(400).json({ error: `Invalid action_id: action ${actionId} not found` });
+      }
+    }
+
     const uploadedFiles = [];
 
     for (const file of files) {
-      if (auditId) {
-        const audits = await Database.findAll('audits', { id: auditId });
-        if (audits.length === 0) {
-          return res.status(400).json({ error: `Invalid audit_id: audit ${auditId} not found` });
-        }
-      }
-
-      if (actionId) {
-        const actions = await Database.findAll('actions', { id: actionId });
-        if (actions.length === 0) {
-          return res.status(400).json({ error: `Invalid action_id: action ${actionId} not found` });
-        }
-      }
+      // Upload file buffer to Vercel Blob
+      const blobResult = await uploadToBlob(file.buffer, file.originalname, file.mimetype);
 
       const attachmentId = await Database.insert('attachments', {
         audit_id: auditId,
         action_id: actionId,
         file_name: file.originalname,
-        file_path: file.path,
+        file_path: blobResult.url, // store the public URL for later access
         file_type: file.mimetype,
         file_size: file.size,
         uploaded_by: userId,
@@ -61,8 +52,7 @@ export const uploadFile = async (req: Request, res: Response) => {
       uploadedFiles.push({
         id: attachmentId,
         original_name: file.originalname,
-        file_name: file.filename,
-        file_path: `/uploads/${file.filename}`,
+        file_path: blobResult.url,
         file_type: file.mimetype,
         file_size: file.size,
         uploaded_at: new Date().toISOString()
@@ -94,13 +84,8 @@ export const downloadFile = [
         return res.status(404).json({ error: 'File not found' });
       }
 
-      try {
-        await fs.access(attachment.file_path);
-      } catch {
-        return res.status(404).json({ error: 'File not found on disk' });
-      }
-
-      res.download(attachment.file_path, attachment.file_name);
+      // Redirect to the blob's public URL
+      res.redirect(attachment.file_path);
     } catch (error) {
       console.error('Download file error:', error);
       res.status(500).json({ error: 'Internal server error' });
@@ -123,10 +108,12 @@ export const deleteFile = [
         return res.status(404).json({ error: 'File not found' });
       }
 
+      // Delete from Vercel Blob using the stored URL
       try {
-        await fs.unlink(attachment.file_path);
-      } catch (fileError) {
-        console.warn('File not found on disk:', fileError);
+        await deleteFromBlobByUrl(attachment.file_path);
+      } catch (blobError) {
+        console.warn('Blob deletion failed (continuing):', blobError);
+        // Continue to delete DB record anyway
       }
 
       await Database.deleteById('attachments', attachment.id);

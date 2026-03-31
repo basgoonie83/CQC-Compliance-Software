@@ -1,4 +1,4 @@
-import { Database } from '../app';
+import { Database } from './db.js';
 
 const IV_DRIP_TEMPLATES = [
   {

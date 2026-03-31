@@ -29,7 +29,9 @@
       "Bash(pkill -f \"node.*3001\")",
       "Bash(python3 -m json.tool)",
       "Bash(gh --version)",
-      "Bash(winget install:*)"
+      "Bash(winget install:*)",
+      "Bash(gh auth:*)",
+      "Bash(whereis gh:*)"
     ]
   }
 }
